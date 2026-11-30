@@ -4,7 +4,26 @@ import UserPostComment from '../models/userPostComment.js'
 import UserPostValorations from '../models/userPostValoration.js'
 import UserPostRequest from '../models/userPostRequest.js'
 import { validatePostAvailableTimesData } from '../utils/post.js'
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+} from '../utils/errors.js'
 import { startOfDay, endOfDay } from 'date-fns'
+
+const VALID_POST_TYPES = ['car', 'motorcycle', 'van']
+const VALID_FUEL_TYPES = ['gas', 'electric']
+const VALID_GEARBOX_TYPES = ['manual', 'automatic']
+const VALID_STYLES = ['4x4', 'coupé', 'sedan', 'compact']
+const VALID_STATUS = ['oculto', 'activo']
+const VALID_REQUEST_STATUS = ['pending', 'approved', 'rejected', 'canceled']
+
+// Escapa caracteres especiales para usar el texto del usuario dentro de una RegExp
+const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const isOwnerOrAdmin = (ownerId, user) =>
+  user.rol === 'admin' || ownerId.toString() === user._id.toString()
 
 //Get all posts controller
 /**
@@ -15,30 +34,31 @@ export const getPosts = async (filters) => {
 
   if (filters) {
     if (filters.type) {
-      filtersData.type = filters.type
+      filtersData.type = String(filters.type)
     }
 
     if (filters.fuelType) {
-      filtersData.fuelType = filters.fuelType
+      filtersData.fuelType = String(filters.fuelType)
     }
 
     if (filters.gearBoxType) {
-      filtersData.gearBoxType = filters.gearBoxType
+      filtersData.gearBoxType = String(filters.gearBoxType)
     }
 
     if (filters.style) {
-      filtersData.style = filters.style
+      filtersData.style = String(filters.style)
     }
 
     if (filters.name) {
       filtersData.name = {
-        $regex: filters.name,
+        $regex: escapeRegex(filters.name),
+        $options: 'i',
       }
     }
 
     if (filters.time) {
       filtersData.availableTimes = {
-        $in: filters.time.split(','),
+        $in: String(filters.time).split(','),
       }
     }
   }
@@ -55,7 +75,7 @@ export const getPostById = async (id) => {
   const post = await Post.findOne({ _id: id })
 
   if (!post) {
-    throw new Error('Post not found')
+    throw notFound('Post not found')
   }
 
   const postValorations = await UserPostValorations.find({
@@ -101,13 +121,12 @@ export const getPostById = async (id) => {
  * @param {"4x4" | "coupé" | "sedan" | "compact" } data.style
  * @param {string} data.sellerId
  * @param {"oculto" | "activo"} data.status
- * @param {string} data.name
  * @param {object} data.availableTimes
  * @return {Promise<object>}
  */
 export const createPost = async ({ data, user }) => {
   if (user.rol === 'customer') {
-    throw new Error("You don't have permission")
+    throw forbidden("You don't have permission")
   }
   const {
     name,
@@ -126,37 +145,32 @@ export const createPost = async ({ data, user }) => {
   } = data
 
   if (!name || !type || !plateNumber || !sellerId) {
-    throw new Error('Missing required fields')
+    throw badRequest('Missing required fields')
   }
 
-  const validPostType = ['car', 'motorcycle', 'van']
-  if (!validPostType.includes(type)) {
-    throw new Error('This is not valid type ')
+  if (!VALID_POST_TYPES.includes(type)) {
+    throw badRequest('This is not valid type')
   }
 
   const existPost = await Post.findOne({ name, type, sellerId })
   if (existPost) {
-    throw new Error('This post already exist!')
+    throw conflict('This post already exist!')
   }
 
-  const validFuelType = ['gas', 'electric']
-  if (fuelType && !validFuelType.includes(fuelType)) {
-    throw new Error('invalid fuel type')
+  if (fuelType && !VALID_FUEL_TYPES.includes(fuelType)) {
+    throw badRequest('invalid fuel type')
   }
 
-  const validGearBoxType = ['manual', 'automatic']
-  if (gearBoxType && !validGearBoxType.includes(gearBoxType)) {
-    throw new Error('invalid gear box type')
+  if (gearBoxType && !VALID_GEARBOX_TYPES.includes(gearBoxType)) {
+    throw badRequest('invalid gear box type')
   }
 
-  const validStyle = ['4x4', 'coupé', 'sedan', 'compact']
-  if (style && !validStyle.includes(style)) {
-    throw new Error('invalid style')
+  if (style && !VALID_STYLES.includes(style)) {
+    throw badRequest('invalid style')
   }
 
-  const validStatus = ['oculto', 'activo']
-  if (status && !validStatus.includes(status)) {
-    throw new Error('invalid status')
+  if (status && !VALID_STATUS.includes(status)) {
+    throw badRequest('invalid status')
   }
 
   if (availableTimes) {
@@ -184,20 +198,9 @@ export const createPost = async ({ data, user }) => {
 
 //Update post controller
 /**
- * @param {object} data
- * @param {string} data.name
- * @param {"car" | "motorcycle" | "van"} data.type
- * @param {string} data.model
- * @param {string} data.plateNumber
- * @param {number} data.km
- * @param {number} data.carSeats
- * @param {"gas" | "electric" } data.fuelType
- * @param {"manual" | "automatic" } data.gearBoxType
- * @param {string} data.description
- * @param {"4x4" | "coupé" | "sedan" | "compact" } data.style
- * @param {string} data.sellerId
- * @param {"oculto" | "activo"} data.status
- * @param {string} data.name
+ * @param {string} id
+ * @param {object} data  Mismos campos que createPost (todos opcionales)
+ * @param {object} user
  * @return {Promise<object>}
  */
 export const updatePost = async ({ id, data, user }) => {
@@ -218,86 +221,51 @@ export const updatePost = async ({ id, data, user }) => {
 
   const post = await Post.findOne({ _id: id })
   if (!post) {
-    throw new Error('Post not found')
+    throw notFound('Post not found')
   }
 
-  if (availableTimes) {
+  // Comprobar permisos antes de tocar nada
+  if (!isOwnerOrAdmin(post.sellerId, user)) {
+    throw forbidden('you do not have permission')
+  }
+
+  if (type !== undefined && !VALID_POST_TYPES.includes(type)) {
+    throw badRequest('This is not valid type')
+  }
+  if (fuelType !== undefined && !VALID_FUEL_TYPES.includes(fuelType)) {
+    throw badRequest('invalid fuel type')
+  }
+  if (gearBoxType !== undefined && !VALID_GEARBOX_TYPES.includes(gearBoxType)) {
+    throw badRequest('invalid gear box type')
+  }
+  if (style !== undefined && !VALID_STYLES.includes(style)) {
+    throw badRequest('invalid style')
+  }
+  if (status !== undefined && !VALID_STATUS.includes(status)) {
+    throw badRequest('invalid status')
+  }
+  if (availableTimes !== undefined) {
     validatePostAvailableTimesData(availableTimes)
   }
 
-  if (model) {
-    post.model = model
+  // Solo se actualizan los campos que vienen en la petición (0 también es válido)
+  const updates = {
+    name,
+    type,
+    model,
+    plateNumber,
+    km,
+    carSeats,
+    fuelType,
+    gearBoxType,
+    description,
+    style,
+    status,
+    availableTimes,
   }
-
-  if (km) {
-    post.km = km
-  }
-
-  if (carSeats) {
-    post.carSeats = carSeats
-  }
-
-  if (description) {
-    post.description = description
-  }
-
-  if (
-    post.sellerId.toString() !== user._id.toString() &&
-    user.rol !== 'admin'
-  ) {
-    throw new Error('you do not have permission')
-  }
-
-  if (name) {
-    post.name = name
-  }
-
-  if (plateNumber) {
-    post.plateNumber = plateNumber
-  }
-
-  const validPostType = ['car', 'motorcycle', 'van']
-  if (type) {
-    if (!validPostType.includes(type)) {
-      throw new Error('This is not valid type ')
-    } else {
-      post.type = type
-    }
-  }
-
-  const validFuelType = ['gas', 'electric']
-  if (fuelType) {
-    if (fuelType && !validFuelType.includes(fuelType)) {
-      throw new Error('invalid fuel type')
-    } else {
-      post.fuelType = fuelType
-    }
-  }
-
-  const validGearBoxType = ['manual', 'automatic']
-  if (gearBoxType) {
-    if (gearBoxType && !validGearBoxType.includes(gearBoxType)) {
-      throw new Error('invalid gear box type')
-    } else {
-      post.gearBoxType = gearBoxType
-    }
-  }
-
-  const validStyle = ['4x4', 'coupé', 'sedan', 'compact']
-  if (style) {
-    if (style && !validStyle.includes(style)) {
-      throw new Error('invalid style')
-    } else {
-      post.style = style
-    }
-  }
-
-  const validStatus = ['oculto', 'activo']
-  if (status) {
-    if (status && !validStatus.includes(status)) {
-      throw new Error('invalid status')
-    } else {
-      post.status = status
+  for (const [key, value] of Object.entries(updates)) {
+    if (value !== undefined) {
+      post[key] = value
     }
   }
 
@@ -309,23 +277,30 @@ export const updatePost = async ({ id, data, user }) => {
 //Delete post controller
 /**
  * @param {string} postId
- * @param {string} sellerId
  * @param {object} user
  * @param {string} user._id
  * @param {'admin' | 'seller' | 'customer'} user.rol
  * @returns {Promise<boolean>}
  */
 export const deletePostById = async ({ postId, user }) => {
-  const post = await getPostById(postId)
+  const post = await Post.findOne({ _id: postId })
+  if (!post) {
+    throw notFound('Post not found')
+  }
 
-  if (
-    post.sellerId.toString() !== user._id.toString() &&
-    user.rol !== 'admin'
-  ) {
-    throw new Error('No tienes permiso')
+  if (!isOwnerOrAdmin(post.sellerId, user)) {
+    throw forbidden("You don't have permission")
   }
 
   await Post.deleteOne({ _id: postId })
+
+  // Limpiar datos que dependen del coche borrado
+  await Promise.all([
+    UserPostComment.deleteMany({ postId }),
+    UserPostValorations.deleteMany({ postId }),
+    UserPostRequest.deleteMany({ postId }),
+    User.updateMany({ favPosts: postId }, { $pull: { favPosts: postId } }),
+  ])
 
   return true
 }
@@ -338,9 +313,13 @@ export const deletePostById = async ({ postId, user }) => {
  */
 export const togglePostFavByUser = async (postId, user) => {
   if (!postId) {
-    throw new Error('id is required')
+    throw badRequest('id is required')
   }
-  const post = await getPostById(postId)
+  const post = await Post.findOne({ _id: postId })
+  if (!post) {
+    throw notFound('Post not found')
+  }
+
   const currentFavs = user.favPosts || []
   const existedFav = currentFavs.find(
     (currentId) => currentId.toString() === postId.toString()
@@ -348,7 +327,7 @@ export const togglePostFavByUser = async (postId, user) => {
 
   let newFavList = []
   if (!existedFav) {
-    newFavList = [...currentFavs, postId]
+    newFavList = [...currentFavs, post._id]
   } else {
     newFavList = currentFavs.filter(
       (currentId) => currentId.toString() !== postId.toString()
@@ -365,17 +344,21 @@ export const togglePostFavByUser = async (postId, user) => {
  */
 export const createPostCommentByUser = async ({ postId, data, user }) => {
   if (user.rol === 'seller') {
-    throw new Error("you can't post being a seller")
+    throw forbidden("you can't post being a seller")
   }
-  if (!data.comment) {
-    throw new Error('missing require field')
+  if (!data.comment || !String(data.comment).trim()) {
+    throw badRequest('missing require field')
   }
 
-  const post = await getPostById(postId)
+  const post = await Post.findOne({ _id: postId })
+  if (!post) {
+    throw notFound('Post not found')
+  }
+
   const postComment = new UserPostComment({
     customerId: user._id,
     postId: post._id,
-    comment: data.comment,
+    comment: String(data.comment).trim(),
   })
   await postComment.save()
 }
@@ -391,14 +374,11 @@ export const createPostCommentByUser = async ({ postId, data, user }) => {
 export const deletePostCommentByUser = async ({ commentId, user }) => {
   const postComment = await UserPostComment.findOne({ _id: commentId })
   if (!postComment) {
-    throw new Error('comment not found')
+    throw notFound('comment not found')
   }
 
-  if (
-    postComment.customerId.toString() !== user._id.toString() &&
-    user.rol !== 'admin'
-  ) {
-    throw new Error("you don't have permission")
+  if (!isOwnerOrAdmin(postComment.customerId, user)) {
+    throw forbidden("you don't have permission")
   }
 
   await UserPostComment.deleteOne({ _id: commentId })
@@ -409,29 +389,33 @@ export const deletePostCommentByUser = async ({ commentId, user }) => {
  * @param {string} postId
  * @param {object} user
  * @param {object} data
- * @param {object} data.rate
+ * @param {number} data.rate
  * @param {string} user._id
  */
 export const addRatingToPostByUser = async ({ postId, data, user }) => {
   if (user.rol === 'seller') {
-    throw new Error("You can't rate posts being seller")
+    throw forbidden("You can't rate posts being seller")
   }
 
-  if (!data.rate) {
-    throw new Error('missing require field')
+  // 0 es una nota válida, por eso no se usa !data.rate
+  if (data.rate === undefined || data.rate === null || data.rate === '') {
+    throw badRequest('missing require field')
   }
 
   const formattedRate = Number(data.rate)
 
   if (isNaN(formattedRate)) {
-    throw new Error('invalid field')
+    throw badRequest('invalid field')
   }
 
   if (formattedRate < 0 || formattedRate > 5) {
-    throw new Error('invalid range')
+    throw badRequest('invalid range')
   }
 
-  const post = await getPostById(postId)
+  const post = await Post.findOne({ _id: postId })
+  if (!post) {
+    throw notFound('Post not found')
+  }
 
   const hasRate = await UserPostValorations.findOne({
     customerId: user._id,
@@ -439,13 +423,13 @@ export const addRatingToPostByUser = async ({ postId, data, user }) => {
   })
 
   if (hasRate) {
-    throw new Error('You already rate this post!')
+    throw conflict('You already rate this post!')
   }
 
   const postRating = new UserPostValorations({
     customerId: user._id,
     postId: post._id,
-    rate: data.rate,
+    rate: formattedRate,
   })
   await postRating.save()
 }
@@ -454,18 +438,24 @@ export const addRatingToPostByUser = async ({ postId, data, user }) => {
 /**
  * @param {string} postId
  * @param {object} data
- * @param {string} data.status
- * @param {object} data.time
+ * @param {string} data.weekDay
  */
 export const createPostRequestByUser = async ({ postId, data, user }) => {
-  if (!postId || !data.weekDay) {
-    throw new Error('Missing some fields')
+  if (user.rol === 'seller') {
+    throw forbidden("You can't book a vehicle being seller")
   }
 
-  const post = await getPostById(postId)
+  if (!postId || !data.weekDay) {
+    throw badRequest('Missing some fields')
+  }
+
+  const post = await Post.findOne({ _id: postId })
+  if (!post) {
+    throw notFound('Post not found')
+  }
 
   if (!post.availableTimes.includes(data.weekDay)) {
-    throw new Error(`This ${data.weekDay} is not available to this post`)
+    throw badRequest(`This ${data.weekDay} is not available to this post`)
   }
 
   const isRequested = await UserPostRequest.findOne({
@@ -479,13 +469,14 @@ export const createPostRequestByUser = async ({ postId, data, user }) => {
   })
 
   if (isRequested) {
-    throw new Error('The date is already booked')
+    throw conflict('The date is already booked')
   }
 
+  // El estado inicial siempre es "pending": el cliente no puede auto-aprobarse
   const postRequest = new UserPostRequest({
     postId: post._id,
     customerId: user._id,
-    status: data.status,
+    status: 'pending',
     weekDay: data.weekDay,
   })
 
@@ -494,9 +485,12 @@ export const createPostRequestByUser = async ({ postId, data, user }) => {
 
 // Update request
 /**
+ * - Cliente: solo puede cancelar SUS reservas.
+ * - Vendedor: solo puede aprobar/rechazar reservas de SUS coches.
+ * - Admin: puede cualquier cambio.
  * @param {string} requestId
  * @param {object} data
- * @param {'approved | 'pending' | 'rejected' | 'canceled'} data.status
+ * @param {'approved' | 'pending' | 'rejected' | 'canceled'} data.status
  */
 export const updateRequestStatusBySeller = async ({
   data,
@@ -506,26 +500,37 @@ export const updateRequestStatusBySeller = async ({
   const postRequest = await UserPostRequest.findOne({ _id: requestId })
 
   if (!postRequest) {
-    throw new Error('Post request not found')
+    throw notFound('Post request not found')
   }
 
-  if (
-    user.rol === 'customer' &&
-    user._id.toString() !== postRequest.customerId.toString()
-  ) {
-    throw new Error('You dont have permission')
+  if (!data.status) {
+    throw badRequest('Missing some fields')
   }
 
-  if (user.rol === 'seller') {
-    const post = await Post.find({ _id: postRequest.postId })
-    if (post && post.sellerId && post.sellerId.toString() !== user._id) {
-      throw new Error('You arent the author of the request')
+  if (!VALID_REQUEST_STATUS.includes(data.status)) {
+    throw badRequest('invalid status')
+  }
+
+  if (user.rol === 'customer') {
+    if (user._id.toString() !== postRequest.customerId.toString()) {
+      throw forbidden('You dont have permission')
+    }
+    if (data.status !== 'canceled') {
+      throw forbidden('You can only cancel your requests')
     }
   }
 
-  if (data.status) {
-    if (data.status === 'approved') {
-      const sameRequestDay = await UserPostRequest.find({
+  if (user.rol === 'seller') {
+    const post = await Post.findOne({ _id: postRequest.postId })
+    if (!post || post.sellerId.toString() !== user._id.toString()) {
+      throw forbidden('You arent the author of the post')
+    }
+  }
+
+  if (data.status === 'approved') {
+    // Al aprobar una reserva se rechazan las demás del mismo coche, día y fecha
+    await UserPostRequest.updateMany(
+      {
         _id: { $ne: postRequest._id },
         weekDay: postRequest.weekDay,
         postId: postRequest.postId,
@@ -533,19 +538,12 @@ export const updateRequestStatusBySeller = async ({
           $gte: startOfDay(postRequest.createdAt),
           $lte: endOfDay(postRequest.createdAt),
         },
-      })
-
-      const sameRequestIds = sameRequestDay.map((request) => request._id)
-      if (sameRequestIds.length > 0) {
-        await UserPostRequest.updateMany(
-          { _id: { $in: sameRequestIds } },
-          { status: 'rejected' }
-        )
-      }
-    }
-    postRequest.status = data.status
+      },
+      { status: 'rejected' }
+    )
   }
 
+  postRequest.status = data.status
   await postRequest.save()
 
   return postRequest

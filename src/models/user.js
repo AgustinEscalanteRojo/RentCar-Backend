@@ -7,11 +7,13 @@ const userSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
-      lowerCase: true,
+      lowercase: true,
     },
     password: {
       type: String,
       required: true,
+      // No se devuelve en las consultas salvo que se pida con .select('+password')
+      select: false,
     },
     firstName: {
       type: String,
@@ -30,8 +32,10 @@ const userSchema = new mongoose.Schema(
     phone: {
       type: Number,
     },
+    // Campo antiguo: bcrypt ya guarda el salt dentro del hash. Se mantiene oculto
     salt: {
       type: String,
+      select: false,
     },
     document: {
       type: String,
@@ -48,7 +52,18 @@ const userSchema = new mongoose.Schema(
       },
     ],
   },
-  { collection: 'users' }
+  {
+    collection: 'users',
+    toJSON: {
+      // Por si acaso: nunca enviar la contraseña ni el salt en una respuesta
+      transform: (_doc, ret) => {
+        delete ret.password
+        delete ret.salt
+        delete ret.__v
+        return ret
+      },
+    },
+  }
 )
 
 // Creación del modelo "User" utilizando el esquema

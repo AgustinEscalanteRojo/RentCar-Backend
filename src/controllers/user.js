@@ -1,6 +1,7 @@
 import Post from '../models/post.js'
 import User from '../models/user.js'
 import UserPostRequest from '../models/userPostRequest.js'
+import { forbidden, notFound } from '../utils/errors.js'
 
 // Get all users controller (only admin)
 /**
@@ -9,7 +10,7 @@ import UserPostRequest from '../models/userPostRequest.js'
 
 export const getUsers = async (user) => {
   if (!user || user.rol !== 'admin') {
-    throw new Error('You dont have permission')
+    throw forbidden('You dont have permission')
   }
   return User.find()
 }
@@ -25,7 +26,7 @@ export const getUserById = async (id) => {
   const user = await User.findOne({ _id: id }).populate('favPosts')
 
   if (!user) {
-    throw new Error('User not found')
+    throw notFound('User not found')
   }
 
   return user
@@ -40,9 +41,13 @@ export const getUserById = async (id) => {
  */
 export const removeUserById = async (id, user) => {
   if (!user || user.rol !== 'admin') {
-    throw new Error('You dont have permission')
+    throw forbidden('You dont have permission')
   }
-  await User.deleteOne({ _id: id })
+
+  const result = await User.deleteOne({ _id: id })
+  if (result.deletedCount === 0) {
+    throw notFound('User not found')
+  }
 
   return true
 }
