@@ -1,3 +1,5 @@
+import { badRequest } from './errors.js'
+
 const WEEK_DAYS = {
   MONDAY: 'Monday',
   TUESDAY: 'Tuesday',
@@ -13,13 +15,17 @@ const WEEK_DAYS = {
  */
 export const validatePostAvailableTimesData = (availableTimes) => {
   if (!availableTimes) {
-    throw new Error('Missing required fields from available time data')
+    throw badRequest('Missing required fields from available time data')
+  }
+
+  if (!Array.isArray(availableTimes)) {
+    throw badRequest('availableTimes must be a list of week days')
   }
 
   const validDays = Object.values(WEEK_DAYS)
   for (const weekDay of availableTimes) {
     if (!validDays.includes(weekDay)) {
-      throw new Error(`Invalid ${weekDay} week day`)
+      throw badRequest(`Invalid ${weekDay} week day`)
     }
   }
 }

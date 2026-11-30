@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken'
 import User from '../models/user.js'
 
-const publicUrls = ['/auth/login', '/auth/signup']
+const publicUrls = ['/', '/health', '/auth/login', '/auth/signup']
 
 //  * Middleware para asegurar la autenticación del usuario.
 
@@ -10,37 +10,49 @@ export const ensureAuthenticated = async (request, response, next) => {
     return next()
   }
 
-  if (!request.headers.authorization) {
-    return response.status(403).send({
+  const authorization = request.headers.authorization
+  if (!authorization) {
+    return response.status(401).send({
       message: 'You are not authenticated',
     })
   }
 
-  const token = request.headers.authorization.split(' ')[1]
+  const token = authorization.split(' ')[1]
 
   if (!token) {
-    return response.status(403).send({
+    return response.status(401).send({
       message: 'You are not authenticated (token)',
     })
   }
 
-  const payload = jwt.decode(token, process.env.TOKEN_SECRET)
+  // jwt.verify comprueba la firma: un token falsificado o manipulado se rechaza
+  let payload
+  try {
+    payload = jwt.verify(token, process.env.TOKEN_SECRET, {
+      algorithms: ['HS256'],
+    })
+  } catch {
+    return response.status(401).send({ message: 'Wrong token' })
+  }
 
   if (!payload || !payload.id) {
-    return response.status(403).send({
+    return response.status(401).send({
       message: 'Wrong token',
     })
   }
 
-  const user = await User.findOne({
-    _id: payload.id,
-  })
+  try {
+    const user = await User.findOne({
+      _id: payload.id,
+    })
 
-  if (!user) {
-    return response.status(403).send({ message: 'Wrong token' })
+    if (!user) {
+      return response.status(401).send({ message: 'Wrong token' })
+    }
+
+    request.user = user
+    next()
+  } catch (error) {
+    next(error)
   }
-
-  request.user = user
-
-  next()
 }

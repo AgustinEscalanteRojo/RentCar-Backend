@@ -1,5 +1,10 @@
 import express from 'express'
-import { getUsers, removeUserById, getRequestByUser } from '../controllers/user.js'
+import {
+  getUsers,
+  removeUserById,
+  getRequestByUser,
+} from '../controllers/user.js'
+import { sendError } from '../utils/errors.js'
 
 const router = express.Router()
 
@@ -9,18 +14,7 @@ router.get('/', async (request, response) => {
     const users = await getUsers(request.user)
     response.json({ users })
   } catch (error) {
-    response.status(500).json(error.message)
-  }
-})
-
-// Delete user by id route (only admin)
-
-router.delete('/:id', async (request, response) => {
-  try {
-    await removeUserById(request.params.id)
-    response.json({ removed: true })
-  } catch (error) {
-    response.status(500).json(error.message)
+    sendError(response, error)
   }
 })
 
@@ -28,7 +22,7 @@ router.get('/me', async (request, response) => {
   try {
     response.json(request.user)
   } catch (error) {
-    response.status(500).json(error.message)
+    sendError(response, error)
   }
 })
 
@@ -37,7 +31,17 @@ router.get('/me/request', async (request, response) => {
     const postsRequests = await getRequestByUser(request.user)
     response.json(postsRequests)
   } catch (error) {
-    response.status(500).json(error.message)
+    sendError(response, error)
+  }
+})
+
+// Delete user by id route (only admin)
+router.delete('/:id', async (request, response) => {
+  try {
+    await removeUserById(request.params.id, request.user)
+    response.json({ removed: true })
+  } catch (error) {
+    sendError(response, error)
   }
 })
 

@@ -12,6 +12,7 @@ import {
   createPostRequestByUser,
   updateRequestStatusBySeller,
 } from '../controllers/post.js'
+import { sendError } from '../utils/errors.js'
 
 const router = express.Router()
 
@@ -20,8 +21,8 @@ router.get('/', async (request, response) => {
   try {
     const posts = await getPosts(request.query)
     response.json({ posts })
-  } catch {
-    response.status(500).json('Something has gone wrong')
+  } catch (e) {
+    sendError(response, e)
   }
 })
 
@@ -31,7 +32,7 @@ router.get('/:id', async (request, response) => {
     const post = await getPostById(request.params.id)
     response.json({ post })
   } catch (e) {
-    response.status(500).json(e.message)
+    sendError(response, e)
   }
 })
 
@@ -47,7 +48,7 @@ router.post('/', async (request, response) => {
     })
     response.json({ post: createdPost })
   } catch (e) {
-    response.status(500).json(e.message)
+    sendError(response, e)
   }
 })
 
@@ -61,7 +62,7 @@ router.put('/:id', async (request, response) => {
     })
     response.json(updatedPost)
   } catch (e) {
-    response.status(500).json(e.message)
+    sendError(response, e)
   }
 })
 
@@ -71,7 +72,7 @@ router.delete('/:id', async (request, response) => {
     await deletePostById({ postId: request.params.id, user: request.user })
     response.json({ removed: true })
   } catch (e) {
-    response.status(500).json(e.message)
+    sendError(response, e)
   }
 })
 
@@ -81,7 +82,7 @@ router.post('/:id/favs', async (request, response) => {
     await togglePostFavByUser(request.params.id, request.user)
     response.json(true)
   } catch (e) {
-    response.status(500).json(e.message)
+    sendError(response, e)
   }
 })
 
@@ -96,7 +97,7 @@ router.post('/:postId/comments', async (request, response) => {
 
     response.json(true)
   } catch (e) {
-    response.status(500).json(e.message)
+    sendError(response, e)
   }
 })
 
@@ -109,8 +110,7 @@ router.delete('/comments/:commentId', async (request, response) => {
     })
     response.json(true)
   } catch (error) {
-    console.log(error)
-    response.status(500).json(error.message)
+    sendError(response, error)
   }
 })
 
@@ -124,7 +124,7 @@ router.post('/valorations/:postId', async (request, response) => {
     })
     response.json(true)
   } catch (error) {
-    response.status(500).json(error.message)
+    sendError(response, error)
   }
 })
 
@@ -138,7 +138,7 @@ router.post('/:postId/request', async (request, response) => {
     })
     response.json(true)
   } catch (error) {
-    response.status(500).json(error.message)
+    sendError(response, error)
   }
 })
 
@@ -152,7 +152,7 @@ router.put('/:requestId/request', async (request, response) => {
     })
     response.json(true)
   } catch (error) {
-    response.status(500).json(error.message)
+    sendError(response, error)
   }
 })
 
