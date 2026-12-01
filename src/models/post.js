@@ -54,6 +54,13 @@ const postSchema = new mongoose.Schema(
       required: true,
       default: Date.now,
     },
+    // URLs de fotos del vehículo (la primera es la portada)
+    images: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
     availableTimes: [
       {
         type: String,

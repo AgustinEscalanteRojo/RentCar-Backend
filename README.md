@@ -36,15 +36,15 @@ La API queda en `http://localhost:8080`.
 
 ## Endpoints
 
-Todas las rutas, salvo `/`, `/health`, `/auth/login` y `/auth/signup`, requieren la cabecera `Authorization: Bearer <token>`.
+Todas las rutas, salvo `/`, `/health`, `/auth/login`, `/auth/signup` y `GET /posts`, requieren la cabecera `Authorization: Bearer <token>`.
 
 | Método | Ruta                             | Descripción                                    |
 | ------ | -------------------------------- | ---------------------------------------------- |
 | POST   | `/auth/signup`                   | Registro → devuelve token                      |
 | POST   | `/auth/login`                    | Login → devuelve token                         |
-| GET    | `/posts`                         | Listado con filtros por query string           |
+| GET    | `/posts`                         | Listado público con filtros por query string   |
 | GET    | `/posts/:id`                     | Detalle con valoración, comentarios y reservas |
-| POST   | `/posts`                         | Crear vehículo (seller)                        |
+| POST   | `/posts`                         | Crear vehículo con fotos por URL (seller)      |
 | PUT    | `/posts/:id`                     | Editar vehículo (dueño o admin)                |
 | DELETE | `/posts/:id`                     | Borrar vehículo (dueño o admin)                |
 | POST   | `/posts/:id/favs`                | Añadir o quitar de favoritos                   |

@@ -11,6 +11,13 @@ export const ensureAuthenticated = async (request, response, next) => {
   }
 
   const authorization = request.headers.authorization
+
+  // El listado de vehículos es público: si no hay token se sigue como visitante
+  const isPublicList = request.method === 'GET' && request.path === '/posts'
+  if (!authorization && isPublicList) {
+    return next()
+  }
+
   if (!authorization) {
     return response.status(401).send({
       message: 'You are not authenticated',

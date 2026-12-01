@@ -3,7 +3,10 @@ import User from '../models/user.js'
 import UserPostComment from '../models/userPostComment.js'
 import UserPostValorations from '../models/userPostValoration.js'
 import UserPostRequest from '../models/userPostRequest.js'
-import { validatePostAvailableTimesData } from '../utils/post.js'
+import {
+  validatePostAvailableTimesData,
+  validatePostImages,
+} from '../utils/post.js'
 import {
   badRequest,
   conflict,
@@ -29,8 +32,15 @@ const isOwnerOrAdmin = (ownerId, user) =>
 /**
  * @return {Promise<object[]>}
  */
-export const getPosts = async (filters) => {
+export const getPosts = async (filters, viewer) => {
   const filtersData = {}
+
+  // Los anuncios ocultos solo los ven su propietario y el admin
+  if (!viewer) {
+    filtersData.status = { $ne: 'oculto' }
+  } else if (viewer.rol !== 'admin') {
+    filtersData.$or = [{ status: { $ne: 'oculto' } }, { sellerId: viewer._id }]
+  }
 
   if (filters) {
     if (filters.type) {
@@ -142,6 +152,7 @@ export const createPost = async ({ data, user }) => {
     sellerId,
     status,
     availableTimes,
+    images,
   } = data
 
   if (!name || !type || !plateNumber || !sellerId) {
@@ -177,6 +188,8 @@ export const createPost = async ({ data, user }) => {
     validatePostAvailableTimesData(availableTimes)
   }
 
+  const cleanImages = images !== undefined ? validatePostImages(images) : []
+
   const post = new Post({
     name,
     type,
@@ -191,6 +204,7 @@ export const createPost = async ({ data, user }) => {
     sellerId,
     status,
     availableTimes,
+    images: cleanImages,
   })
 
   return post.save()
@@ -217,6 +231,7 @@ export const updatePost = async ({ id, data, user }) => {
     style,
     status,
     availableTimes,
+    images,
   } = data
 
   const post = await Post.findOne({ _id: id })
@@ -247,6 +262,7 @@ export const updatePost = async ({ id, data, user }) => {
   if (availableTimes !== undefined) {
     validatePostAvailableTimesData(availableTimes)
   }
+  const cleanImages = images !== undefined ? validatePostImages(images) : undefined
 
   // Solo se actualizan los campos que vienen en la petición (0 también es válido)
   const updates = {
@@ -262,6 +278,7 @@ export const updatePost = async ({ id, data, user }) => {
     style,
     status,
     availableTimes,
+    images: cleanImages,
   }
   for (const [key, value] of Object.entries(updates)) {
     if (value !== undefined) {

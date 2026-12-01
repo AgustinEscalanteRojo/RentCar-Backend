@@ -19,7 +19,7 @@ const router = express.Router()
 // Get all posts route
 router.get('/', async (request, response) => {
   try {
-    const posts = await getPosts(request.query)
+    const posts = await getPosts(request.query, request.user)
     response.json({ posts })
   } catch (e) {
     sendError(response, e)
