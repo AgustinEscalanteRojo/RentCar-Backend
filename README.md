@@ -25,6 +25,21 @@ yarn dev
 
 La API queda en `http://localhost:8080`.
 
+### Datos de demostración
+
+```bash
+yarn seed
+```
+
+Crea vehículos con fotos, opiniones, reservas y estas cuentas de prueba (contraseña `demo1234`):
+
+| Cuenta                      | Rol         |
+| --------------------------- | ----------- |
+| `cliente@rentcar.demo`      | Cliente     |
+| `propietaria@rentcar.demo`  | Propietaria |
+
+Se puede ejecutar las veces que haga falta: borra la demo anterior y la vuelve a crear, sin tocar el resto de usuarios. Usa la base de datos de `MONGODB_URI`.
+
 ### Variables de entorno
 
 | Variable       | Descripción                                                    |
